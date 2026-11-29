@@ -284,8 +284,6 @@
     <string name="go_back">뒤로 가기</string>
     <string name="pdf_info">PDF 정보</string>
     <string name="text_viewer">텍스트 뷰어</string>
-    <string name="edit_with">편집 앱으로…</string>
-    <string name="no_app_found_to_edit_this_image">이 이미지를 편집할 앱을 찾지 못했습니다</string>
     <string name="loading_image">이미지 불러오는 중…</string>
     <string name="image_position">%1$d / %2$d</string>
     <string name="failed_to_load_image">이미지를 불러오지 못했습니다</string>

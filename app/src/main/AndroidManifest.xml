@@ -136,6 +136,13 @@
         </activity>
 
         <activity
+            android:name=".screen.viewer.image.edit.ImageEditActivity"
+            android:exported="false"
+            android:label="@string/title_activity_image_editor"
+            android:theme="@style/Theme.FileExplorer"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".screen.viewer.audio.AudioPlayerActivity"
             android:exported="true"
             android:label="@string/title_activity_audio_player"

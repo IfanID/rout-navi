@@ -19,21 +19,30 @@ data class ImageInfo(
     val path: String
 ) {
     companion object {
-        // Helper function to extract image information
+        /**
+         * Membaca keterangan berkas gambar. Setiap pembacaan dibungkus
+         * runCatching supaya satu bagian yang gagal (mis. URI tanpa izin)
+         * tidak menggagalkan seluruh keterangan. Nilai yang tidak terbaca
+         * dikosongkan atau diisi bawaan.
+         */
         fun extractImageInfo(uri: Uri, width: String, height: String): ImageInfo {
-            val file = uri.toDocumentFile(globalClass)
+            val file = runCatching { uri.toDocumentFile(globalClass) }.getOrNull()
+
+            val length = runCatching { file?.length() }.getOrNull() ?: 0L
+            val lastModified = runCatching { file?.lastModified() }.getOrNull() ?: 0L
+            val mimeType = runCatching { globalClass.contentResolver.getType(uri) }.getOrNull()
 
             return ImageInfo(
-                name = file?.name ?: emptyString,
-                size = (file?.length() ?: 0).toFormattedSize(),
+                name = runCatching { file?.name }.getOrNull() ?: emptyString,
+                size = length.toFormattedSize(),
                 dimensions = if (width.isNotEmpty() && height.isNotEmpty()) "$width × $height" else globalClass.getString(
                     R.string.unknown
                 ),
-                format = globalClass.contentResolver.getType(uri)
+                format = mimeType
                     ?.substringAfter("image/", globalClass.getString(R.string.not_available))
                     ?.uppercase()
                     ?: globalClass.getString(R.string.not_available),
-                lastModified = (file?.lastModified() ?: 0).toFormattedDate(),
+                lastModified = lastModified.toFormattedDate(),
                 path = uri.toDisplayPath()
             )
         }

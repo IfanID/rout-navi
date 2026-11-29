@@ -1,6 +1,6 @@
 package com.rout.navi.screen.viewer.image.ui
 
-import android.content.Intent
+import android.app.Activity
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.BorderOuter
 import androidx.compose.material.icons.filled.BrokenImage
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Crop
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.FilterCenterFocus
@@ -44,6 +45,7 @@ import androidx.compose.material.icons.filled.Height
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.InvertColors
 import androidx.compose.material.icons.filled.WidthFull
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -54,6 +56,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -64,6 +67,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -81,6 +85,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.FileProvider
 import androidx.palette.graphics.Palette
 import coil3.Image
@@ -90,12 +96,17 @@ import com.rout.navi.App.Companion.globalClass
 import com.rout.navi.App.Companion.logger
 import com.rout.navi.R
 import com.rout.navi.common.emptyString
-import com.rout.navi.common.showMsg
 import com.rout.navi.screen.main.tab.files.misc.FileMimeType
+import com.rout.navi.screen.main.tab.files.holder.LocalFileHolder
+import com.rout.navi.screen.main.tab.files.task.CopyTask
+import com.rout.navi.screen.main.tab.files.task.CopyTaskParameters
+import com.rout.navi.screen.main.tab.files.task.DeleteTask
+import com.rout.navi.screen.main.tab.files.task.DeleteTaskParameters
 import com.rout.navi.screen.main.tab.files.ui.dialog.CopiableText
 import com.rout.navi.screen.viewer.ViewerActivity
 import com.rout.navi.screen.viewer.ViewerInstance
 import com.rout.navi.screen.viewer.image.ImageViewerInstance
+import com.rout.navi.screen.viewer.image.edit.ImageEditActivity
 import com.rout.navi.screen.viewer.image.misc.ImageInfo
 import com.rout.navi.screen.viewer.image.misc.ImageInfo.Companion.extractImageInfo
 import kotlinx.coroutines.Dispatchers
@@ -169,7 +180,7 @@ fun ImageViewerScreen(instance: ViewerInstance) {
     var isError by remember { mutableStateOf(false) }
     var showControls by remember { mutableStateOf(true) }
     var showInfo by remember { mutableStateOf(false) }
-    var imageInfo by remember { mutableStateOf<ImageInfo?>(null) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
     var rotationAngle by remember { mutableFloatStateOf(0f) }
     var imageDimensions by remember { mutableStateOf("" to "") }
     var contentScale by remember { mutableStateOf(ContentScale.Fit) }
@@ -178,6 +189,11 @@ fun ImageViewerScreen(instance: ViewerInstance) {
     val imageInstance = instance as? ImageViewerInstance
     var photos by remember { mutableStateOf<List<PhotoItem>?>(null) }
     var startIndex by remember { mutableIntStateOf(0) }
+
+    // Dinaikkan setelah kembali dari editor supaya foto yang tampil dimuat
+    // ulang; berkas yang ditimpa punya cap waktu baru sehingga cache Coil
+    // menghasilkan kunci berbeda dan gambar dibaca kembali dari berkas.
+    var refreshToken by remember { mutableIntStateOf(0) }
 
     // Mendaftar foto sefolder di thread IO, sekali saat layar dibuka.
     LaunchedEffect(instance.uri) {
@@ -191,11 +207,98 @@ fun ImageViewerScreen(instance: ViewerInstance) {
 
     // key membuat state pager dibuat ulang saat daftar foto berubah, supaya
     // initialPage (foto yang diketuk) diterapkan pada daftar yang sudah siap.
-    val pagerState = key(items) {
+    val pagerState = key(items, refreshToken) {
         rememberPagerState(initialPage = startIndex) { items?.size ?: 0 }
     }
 
     val current = items?.getOrNull(pagerState.currentPage)
+
+    // Membuka editor foto untuk berkas lokal; hasil edit memaksa pemuatan ulang.
+    val editLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            // Pager dibuat ulang, jadi jaga halaman tetap di foto yang sama.
+            startIndex = pagerState.currentPage
+            refreshToken += 1
+        }
+    }
+
+    // Info berkas untuk sheet informasi. Nilai awalnya dibentuk dari data yang
+    // sudah ada supaya sheet bisa dibuka seketika, lalu dilengkapi hasil
+    // pembacaan berkas di thread IO. Tanpa nilai awal, sheet tidak muncul
+    // selama pembacaan berjalan sehingga tombol informasi terasa tidak bereaksi.
+    val imageInfo by produceState(
+        initialValue = ImageInfo(
+            name = current?.name.orEmpty(),
+            size = emptyString,
+            dimensions = imageDimensions
+                .takeIf { it.first.isNotEmpty() }
+                ?.let { "${it.first} × ${it.second}" }
+                ?: globalClass.getString(R.string.unknown),
+            format = emptyString,
+            lastModified = emptyString,
+            path = emptyString
+        ),
+        current,
+        imageDimensions,
+        refreshToken
+    ) {
+        val item = current
+        if (item != null) {
+            value = withContext(Dispatchers.IO) {
+                runCatching {
+                    extractImageInfo(item.uri, imageDimensions.first, imageDimensions.second)
+                }.onFailure { logger.logError(it) }.getOrNull() ?: value
+            }
+        }
+    }
+
+    // Menentukan cara hapus memakai pengaturan aplikasi: berkas yang belum
+    // ada di keranjang sampah dipindahkan ke sana bila opsi aktif, sisanya
+    // dihapus permanen. Dipakai bersama oleh dialog dan aksi hapus supaya
+    // keterangan di dialog tidak berbeda dengan yang benar-benar terjadi.
+    fun pindahKeKeranjangSampah(file: File): Boolean {
+        val recycleBinPrefix = globalClass.recycleBinDir.file.absolutePath + File.separator
+        return globalClass.preferencesManager.moveToRecycleBin &&
+                !file.absolutePath.startsWith(recycleBinPrefix)
+    }
+
+    // Hapus foto yang sedang tampil. Hanya berlaku untuk berkas lokal; foto
+    // dari aplikasi lain tidak punya berkas yang bisa dihapus.
+    fun hapusFotoYangTampil() {
+        val item = current ?: return
+        val file = item.file ?: return
+
+        val holder = LocalFileHolder(file)
+        if (pindahKeKeranjangSampah(file)) {
+            val newDir = File(globalClass.recycleBinDir.file, System.currentTimeMillis().toString())
+            if (!newDir.mkdirs()) {
+                globalClass.showMsg(globalClass.getString(R.string.unable_to_move_to_recycle_bin))
+                return
+            }
+            globalClass.taskManager.addTaskAndRun(
+                CopyTask(listOf(holder), deleteSourceFiles = true),
+                CopyTaskParameters(LocalFileHolder(newDir))
+            )
+        } else {
+            globalClass.taskManager.addTaskAndRun(
+                DeleteTask(listOf(holder)),
+                DeleteTaskParameters()
+            )
+        }
+
+        // Buang dari daftar pager; tutup penampil bila tidak ada foto tersisa.
+        val sisa = items.orEmpty().filterNot { it.file == file }
+        if (sisa.isEmpty()) {
+            (context as? ViewerActivity)?.finish()
+        } else {
+            // Pager dibuat ulang saat daftar berubah, jadi arahkan halaman
+            // awal ke posisi foto berikutnya supaya tidak melompat ke awal.
+            startIndex = pagerState.currentPage.coerceAtMost(sisa.lastIndex)
+            photos = sisa
+        }
+    }
 
     // Pindah foto: bersihkan keadaan yang khusus untuk satu foto.
     LaunchedEffect(pagerState.currentPage, items) {
@@ -203,7 +306,8 @@ fun ImageViewerScreen(instance: ViewerInstance) {
         contentScale = ContentScale.Fit
         isError = false
         imageDimensions = emptyString to emptyString
-        imageInfo = null
+        showInfo = false
+        showDeleteConfirm = false
     }
 
     Box(
@@ -263,20 +367,6 @@ fun ImageViewerScreen(instance: ViewerInstance) {
                         dominantColor = Color(palette.getDominantColor(defaultColor.toArgb()))
                         secondaryColor = Color(palette.getMutedColor(defaultColor.toArgb()))
                     }.onFailure { logger.logError(it) }
-                }
-
-                // Info berkas mengikuti foto yang sedang tampil.
-                LaunchedEffect(current, imageDimensions.first) {
-                    val info = current ?: return@LaunchedEffect
-                    if (imageDimensions.first.isNotEmpty()) {
-                        imageInfo = runCatching {
-                            extractImageInfo(
-                                info.uri,
-                                imageDimensions.first,
-                                imageDimensions.second
-                            )
-                        }.getOrNull()
-                    }
                 }
 
                 // Animated gradient overlay for top bar
@@ -350,8 +440,8 @@ fun ImageViewerScreen(instance: ViewerInstance) {
                                 )
                                 Text(
                                     text = buildString {
-                                        imageInfo?.let { info ->
-                                            append("${info.size} • ${info.dimensions}")
+                                        if (imageInfo.size.isNotEmpty()) {
+                                            append("${imageInfo.size} • ${imageInfo.dimensions}")
                                         }
                                         if (items.size > 1) {
                                             if (isNotEmpty()) append(" • ")
@@ -405,6 +495,8 @@ fun ImageViewerScreen(instance: ViewerInstance) {
                     exit = slideOutVertically { it } + fadeOut()
                 ) {
                     BottomControls(
+                        onDelete = { showDeleteConfirm = true },
+                        deleteEnabled = current?.file != null,
                         onInvertBackgroundColors = {
                             currentImageBackgroundColorIndex =
                                 (currentImageBackgroundColorIndex + 1) % imageBackgroundColors.size
@@ -413,22 +505,10 @@ fun ImageViewerScreen(instance: ViewerInstance) {
                             rotationAngle = (rotationAngle + 90f) % 360f
                         },
                         onEdit = {
-                            val uri = current?.uri ?: return@BottomControls
-                            val editIntent = Intent(Intent.ACTION_EDIT)
-                            val mimeType =
-                                context.contentResolver.getType(uri) ?: "image/*"
-                            editIntent.setDataAndType(uri, mimeType)
-                            editIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-                            val chooser = Intent.createChooser(
-                                editIntent,
-                                globalClass.getString(R.string.edit_with)
-                            )
-                            if (editIntent.resolveActivity(context.packageManager) != null) {
-                                context.startActivity(chooser)
-                            } else {
-                                showMsg(context.getString(R.string.no_app_found_to_edit_this_image))
-                            }
+                            val foto = current?.file ?: return@BottomControls
+                            editLauncher.launch(ImageEditActivity.intent(context, foto))
                         },
+                        editEnabled = current?.file != null,
                         onContentScale = {
                             contentScale = it
                         },
@@ -438,12 +518,64 @@ fun ImageViewerScreen(instance: ViewerInstance) {
 
                 // Info bottom sheet
                 if (showInfo) {
-                    imageInfo?.let { info ->
-                        ImageInfoBottomSheet(
-                            imageInfo = info,
-                            onDismiss = { showInfo = false }
-                        )
-                    }
+                    ImageInfoBottomSheet(
+                        imageInfo = imageInfo,
+                        onDismiss = { showInfo = false }
+                    )
+                }
+
+                // Konfirmasi hapus foto yang sedang tampil. Tombol hapus
+                // diwarnai error supaya tindakan berbahaya tegas; keterangan
+                // mengikuti pengaturan keranjang sampah agar tidak menipu.
+                if (showDeleteConfirm) {
+                    val keKeranjangSampah = current?.file?.let { pindahKeKeranjangSampah(it) } == true
+                    AlertDialog(
+                        onDismissRequest = { showDeleteConfirm = false },
+                        title = { Text(stringResource(R.string.delete_photo_title)) },
+                        text = {
+                            Column {
+                                Text(
+                                    text = current?.name ?: stringResource(R.string.unknown),
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (imageInfo.size.isNotEmpty()) {
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = imageInfo.size,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Text(
+                                    text = stringResource(
+                                        if (keKeranjangSampah) R.string.delete_photo_note_recycle_bin
+                                        else R.string.delete_photo_note_permanent
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(
+                                onClick = {
+                                    showDeleteConfirm = false
+                                    hapusFotoYangTampil()
+                                },
+                                colors = ButtonDefaults.textButtonColors(
+                                    contentColor = MaterialTheme.colorScheme.error
+                                )
+                            ) { Text(stringResource(R.string.delete)) }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showDeleteConfirm = false }) {
+                                Text(stringResource(R.string.cancel))
+                            }
+                        }
+                    )
                 }
             }
         }
@@ -624,9 +756,12 @@ private fun ErrorState(onClose: () -> Unit) {
 
 @Composable
 private fun BottomControls(
+    onDelete: () -> Unit,
+    deleteEnabled: Boolean,
     onInvertBackgroundColors: () -> Unit,
     onRotate: () -> Unit,
     onEdit: () -> Unit,
+    editEnabled: Boolean,
     onContentScale: (contentScale: ContentScale) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -647,6 +782,16 @@ private fun BottomControls(
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically
     ) {
+        // Hapus foto. Nonaktif untuk foto dari aplikasi lain yang tidak
+        // punya berkas lokal.
+        ActionButton(
+            icon = Icons.Default.Delete,
+            onClick = onDelete,
+            contentDescription = stringResource(R.string.delete),
+            enabled = deleteEnabled,
+            backgroundColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.15f)
+        )
+
         // Invert background colors
         ActionButton(
             icon = Icons.Default.InvertColors,
@@ -682,10 +827,12 @@ private fun BottomControls(
             backgroundColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.15f)
         )
 
-        // Edit
+        // Edit foto dengan editor bawaan. Nonaktif untuk foto dari aplikasi
+        // lain yang tidak punya berkas lokal untuk ditulis kembali.
         ActionButton(
             icon = Icons.Default.Edit,
             onClick = onEdit,
+            enabled = editEnabled,
             backgroundColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.15f)
         )
     }
@@ -695,11 +842,14 @@ private fun BottomControls(
 private fun ActionButton(
     icon: ImageVector,
     onClick: () -> Unit,
+    contentDescription: String? = null,
     tint: Color = MaterialTheme.colorScheme.onSurface,
-    backgroundColor: Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f)
+    backgroundColor: Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f),
+    enabled: Boolean = true
 ) {
     IconButton(
         onClick = onClick,
+        enabled = enabled,
         modifier = Modifier
             .size(48.dp)
             .clip(CircleShape)
@@ -707,8 +857,8 @@ private fun ActionButton(
     ) {
         Icon(
             icon,
-            contentDescription = null,
-            tint = tint,
+            contentDescription = contentDescription,
+            tint = if (enabled) tint else tint.copy(alpha = 0.4f),
             modifier = Modifier.size(24.dp)
         )
     }
@@ -743,7 +893,7 @@ private fun ImageInfoBottomSheet(
                 .padding(24.dp)
         ) {
             Text(
-                text = "Image Details",
+                text = stringResource(R.string.image_details),
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(bottom = 16.dp)
