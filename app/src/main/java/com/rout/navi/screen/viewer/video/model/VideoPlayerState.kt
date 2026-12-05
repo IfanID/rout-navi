@@ -35,5 +35,14 @@ data class VideoPlayerState(
     // Lebar dan tinggi video dalam piksel. Dipakai mode orientasi otomatis
     // untuk memilih potret atau lanskap mengikuti rasio video.
     val videoWidth: Int = 0,
-    val videoHeight: Int = 0
+    val videoHeight: Int = 0,
+    // Teks subtitle yang sedang tampil. Diisi mesin yang laporannya bisa dibaca
+    // lapisan Compose, misalnya Media3. Nilai null berarti tidak ada subtitle.
+    val subtitleText: String? = null,
+    // Benar bila mesin menggambar subtitle sendiri, misalnya libVLC. Lapisan
+    // Compose tidak menimpa teksnya, dan perubahan gaya baru berlaku saat mesin
+    // dibuat ulang.
+    val subtitleRenderedByEngine: Boolean = false,
+    // Nama mesin yang sedang aktif, dipakai log dan catatan batas gaya subtitle.
+    val engineName: String = ""
 )

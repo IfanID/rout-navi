@@ -541,8 +541,6 @@
     <string name="video_gesture_save_brightness_summary">切换媒体时保持屏幕亮度</string>
     <string name="video_gesture_swipe_seek">滑动跳转</string>
     <string name="video_gesture_swipe_seek_summary">在屏幕上滑动以跳转视频位置</string>
-    <string name="video_gesture_scale">双指缩放</string>
-    <string name="video_gesture_scale_summary">用两根手指放大或缩小</string>
     <string name="video_gesture_double_tap_seek">双击跳转</string>
     <string name="video_gesture_double_tap_seek_summary">双击屏幕边缘以跳转</string>
     <string name="video_double_tap_delay">双击跳转时间</string>

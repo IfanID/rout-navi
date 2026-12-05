@@ -8,8 +8,15 @@ import com.rout.navi.App.Companion.globalClass
 import com.rout.navi.R
 import com.rout.navi.common.name
 import com.rout.navi.screen.viewer.video.VideoPlayerLog
+import com.rout.navi.screen.viewer.video.model.SubtitleEdge
+import com.rout.navi.screen.viewer.video.model.SubtitleEdgeColor
+import com.rout.navi.screen.viewer.video.model.SubtitleFont
+import com.rout.navi.screen.viewer.video.model.SubtitlePosition
+import com.rout.navi.screen.viewer.video.model.SubtitleSize
+import com.rout.navi.screen.viewer.video.model.SubtitleTextStyle
 import com.rout.navi.screen.viewer.video.model.VideoPlayerState
 import com.rout.navi.screen.viewer.video.model.VideoScaleMode
+import com.rout.navi.screen.viewer.video.model.VideoSubtitleStyle
 import com.rout.navi.screen.viewer.video.model.VideoTrackInfo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -20,6 +27,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 import org.videolan.libvlc.LibVLC
 import org.videolan.libvlc.Media
 import org.videolan.libvlc.MediaPlayer
@@ -38,7 +46,8 @@ import java.io.File
 class LibVlcEngine(
     private val context: Context,
     override val uri: Uri,
-    private val state: MutableStateFlow<VideoPlayerState>
+    private val state: MutableStateFlow<VideoPlayerState>,
+    private val subtitleStyle: VideoSubtitleStyle
 ) : PlaybackEngine {
 
     override val name: String = "libvlc"
@@ -122,6 +131,8 @@ class LibVlcEngine(
                 isLoading = true,
                 isReady = false,
                 error = null,
+                engineName = name,
+                subtitleRenderedByEngine = true,
                 title = uri.name ?: globalClass.getString(R.string.unknown)
             )
         }
@@ -130,7 +141,7 @@ class LibVlcEngine(
             withContext(Dispatchers.IO) {
                 // Library native harus dimuat sebelum method native apa pun.
                 LibVLC.loadLibraries()
-                val vlc = LibVLC(context, arrayListOf("--no-video-title-show"))
+                val vlc = LibVLC(context, subtitleOptions())
                 VideoPlayerLog.info(
                     "libvlc ${runCatching { LibVLC.version() }.getOrDefault("?")}"
                 )
@@ -195,6 +206,90 @@ class LibVlcEngine(
     private fun releaseMediaDescriptor() {
         runCatching { mediaDescriptor?.close() }
         mediaDescriptor = null
+    }
+
+    // ------------------------------------------------------------ subtitle
+
+    /**
+     * Opsi libVLC untuk gaya subtitle pemakai.
+     *
+     * Gaya digambar libVLC sendiri, bukan lapisan Compose, jadi pilihannya
+     * diteruskan lewat opsi freetype. Opsi dibaca saat mesin dibuat dan saat
+     * keluaran video disiapkan, sehingga perubahan gaya baru berlaku pada
+     * pemutaran berikutnya. Kemiringan huruf tidak punya padanan di libVLC dan
+     * diabaikan, sedangkan posisi hanya didekati lewat sub-margin.
+     */
+    private fun subtitleOptions(): ArrayList<String> {
+        val opsi = arrayListOf("--no-video-title-show")
+        opsi += "--freetype-rel-fontsize=${relFontSize()}"
+        fontFamily()?.let { opsi += "--freetype-font=$it" }
+        val warnaTeks = subtitleStyle.color.argb
+        opsi += "--freetype-color=${rgb(warnaTeks)}"
+        opsi += "--freetype-opacity=255"
+        opsi += "--freetype-bold=${if (bold()) 1 else 0}"
+
+        val latar = subtitleStyle.background.argb
+        opsi += "--freetype-background-color=${rgb(latar)}"
+        opsi += "--freetype-background-opacity=${alpha(latar)}"
+
+        val warnaTepi = subtitleStyle.edgeColor.argb
+        opsi += "--freetype-outline-color=${rgb(warnaTepi)}"
+        opsi += "--freetype-outline-opacity=255"
+        val garis = subtitleStyle.edge == SubtitleEdge.OUTLINE
+        opsi += "--freetype-outline-thickness=${
+            if (garis) (subtitleStyle.edgeThickness * 100f).roundToInt().coerceIn(0, 50) else 0
+        }"
+
+        val bayangan = subtitleStyle.edge == SubtitleEdge.SHADOW
+        opsi += "--freetype-shadow-opacity=${if (bayangan) 255 else 0}"
+        opsi += "--freetype-shadow-color=${rgb(warnaTepi)}"
+        if (bayangan) {
+            opsi += "--freetype-shadow-distance=${subtitleStyle.edgeThickness}"
+            opsi += "--freetype-shadow-angle=-45"
+        }
+
+        val margin = subtitleMargin()
+        if (margin > 0) opsi += "--sub-margin=$margin"
+        return opsi
+    }
+
+    /**
+     * Ukuran relatif libVLC. Nilainya pecahan terbalik dari tinggi gambar:
+     * `v` menghasilkan huruf setinggi `tinggi / v`, jadi angka dipilih yang
+     * pecahannya sedekat mungkin dengan pilihan pemakai.
+     */
+    private fun relFontSize(): Int = when (subtitleStyle.size) {
+        SubtitleSize.SMALL -> 25
+        SubtitleSize.MEDIUM -> 19
+        SubtitleSize.LARGE -> 14
+        SubtitleSize.EXTRA_LARGE -> 11
+    }
+
+    private fun fontFamily(): String? = when (subtitleStyle.font) {
+        SubtitleFont.DEFAULT -> null
+        SubtitleFont.SANS -> "sans-serif"
+        SubtitleFont.SERIF -> "serif"
+        SubtitleFont.MONO -> "monospace"
+    }
+
+    private fun bold(): Boolean =
+        subtitleStyle.textStyle == SubtitleTextStyle.BOLD ||
+            subtitleStyle.textStyle == SubtitleTextStyle.BOLD_ITALIC
+
+    /** libVLC memakai warna RGB tanpa alfa, jadi alfanya dibuang. */
+    private fun rgb(argb: Long): String = "#%06X".format(argb and 0xFFFFFF)
+
+    private fun alpha(argb: Long): Int = ((argb ushr 24) and 0xFF).toInt()
+
+    /** Jarak posisi perkiraan, dihitung dari tinggi layar sebagai pecahan. */
+    private fun subtitleMargin(): Int {
+        val pecahan = when (subtitleStyle.position) {
+            SubtitlePosition.LOW -> 0f
+            SubtitlePosition.MEDIUM -> 0.02f
+            SubtitlePosition.HIGH -> 0.04f
+        }
+        if (pecahan == 0f) return 0
+        return (context.resources.displayMetrics.heightPixels * pecahan).roundToInt()
     }
 
     // ---------------------------------------------------------------- status

@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -96,8 +97,7 @@ fun VideoHud(
     onTogglePlay: () -> Unit,
     onSeekBy: (Long) -> Unit,
     onSeekTo: (Long) -> Unit,
-    onPickTracks: () -> Unit,
-    onChangeScale: () -> Unit,
+    onOpenSubtitle: () -> Unit,
     onCycleOrientation: () -> Unit,
     orientationMode: OrientationMode,
     onShowMore: () -> Unit,
@@ -189,8 +189,7 @@ fun VideoHud(
                 onTogglePlay = onTogglePlay,
                 onSeekBy = onSeekBy,
                 onSeekTo = onSeekTo,
-                onPickTracks = onPickTracks,
-                onChangeScale = onChangeScale,
+                onOpenSubtitle = onOpenSubtitle,
                 onCycleOrientation = onCycleOrientation,
                 orientationMode = orientationMode,
                 onShowMore = onShowMore
@@ -270,8 +269,7 @@ private fun VideoBottomBar(
     onTogglePlay: () -> Unit,
     onSeekBy: (Long) -> Unit,
     onSeekTo: (Long) -> Unit,
-    onPickTracks: () -> Unit,
-    onChangeScale: () -> Unit,
+    onOpenSubtitle: () -> Unit,
     onCycleOrientation: () -> Unit,
     orientationMode: OrientationMode,
     onShowMore: () -> Unit,
@@ -358,9 +356,9 @@ private fun VideoBottomBar(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 CircleIconButton(
-                    onClick = onPickTracks,
-                    iconRes = R.drawable.ic_player_audiotrack,
-                    description = stringResource(R.string.video_tracks)
+                    onClick = onOpenSubtitle,
+                    iconRes = R.drawable.ic_player_subtitles,
+                    description = stringResource(R.string.video_subtitle)
                 )
                 CircleIconButton(
                     onClick = onToggleLock,
@@ -413,11 +411,6 @@ private fun VideoBottomBar(
                     onClick = onCycleOrientation,
                     iconRes = orientationMode.hudIconRes(),
                     description = stringResource(orientationMode.labelRes())
-                )
-                CircleIconButton(
-                    onClick = onChangeScale,
-                    iconRes = R.drawable.ic_player_ratio,
-                    description = stringResource(state.scaleMode.labelRes())
                 )
                 CircleIconButton(
                     onClick = onShowMore,
@@ -722,34 +715,68 @@ fun VideoLockedSubtitleBadge(
 /** Tombol buka kunci saat kontrol sedang dikunci, di tengah bawah. */
 @Composable
 fun VideoLockedOverlay(
+    visible: Boolean,
     onUnlock: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Box(
         modifier = modifier.fillMaxSize()
     ) {
-        IconButton(
-            onClick = onUnlock,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .windowInsetsPadding(
-                    WindowInsets.safeDrawing.only(
-                        WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
-                    )
-                )
-                .padding(bottom = 32.dp)
-                .size(56.dp)
-                .background(Color.Black.copy(alpha = 0.55f), CircleShape)
-                // Garis tepi tipis menjaga tombol tetap terlihat di atas video gelap.
-                .border(1.dp, Color.White.copy(alpha = 0.15f), CircleShape)
+        AnimatedVisibility(
+            visible = visible,
+            enter = fadeIn(tween(150)),
+            exit = fadeOut(tween(220)),
+            modifier = Modifier.align(Alignment.BottomCenter)
         ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_player_lock_portrait),
-                contentDescription = stringResource(R.string.video_unlock_controls),
-                modifier = Modifier.size(28.dp),
-                tint = HudContent
-            )
+            IconButton(
+                onClick = onUnlock,
+                modifier = Modifier
+                    .windowInsetsPadding(
+                        WindowInsets.safeDrawing.only(
+                            WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
+                        )
+                    )
+                    .padding(bottom = 32.dp)
+                    .size(56.dp)
+                    .background(Color.Black.copy(alpha = 0.55f), CircleShape)
+                    // Garis tepi tipis menjaga tombol tetap terlihat di atas video gelap.
+                    .border(1.dp, Color.White.copy(alpha = 0.15f), CircleShape)
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_player_lock_portrait),
+                    contentDescription = stringResource(R.string.video_unlock_controls),
+                    modifier = Modifier.size(28.dp),
+                    tint = HudContent
+                )
+            }
         }
+    }
+}
+
+/**
+ * Penanda pemuatan video di tengah kotak. Spinner saja tidak cukup saat
+ * pemuatan lambat, jadi ada satu baris keterangan di bawahnya yang berganti
+ * setelah menunggu cukup lama supaya pemakai tahu pemutar masih bekerja.
+ */
+@Composable
+fun VideoLoadingIndicator(
+    lambat: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = stringResource(
+                if (lambat) R.string.video_loading_slow else R.string.video_loading
+            ),
+            style = MaterialTheme.typography.labelMedium,
+            color = HudContent.copy(alpha = 0.85f)
+        )
     }
 }
 
@@ -783,7 +810,7 @@ fun VideoGestureHint(
     }
 }
 
-private fun VideoScaleMode.labelRes(): Int = when (this) {
+internal fun VideoScaleMode.labelRes(): Int = when (this) {
     VideoScaleMode.BEST_FIT -> R.string.video_scale_best_fit
     VideoScaleMode.FIT_SCREEN -> R.string.video_scale_fit_screen
     VideoScaleMode.FILL -> R.string.video_scale_fill

@@ -3,6 +3,7 @@ package com.rout.navi.screen.viewer.video.engine
 import android.content.Context
 import android.net.Uri
 import com.rout.navi.screen.viewer.video.model.VideoPlayerState
+import com.rout.navi.screen.viewer.video.model.VideoSubtitleStyle
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
@@ -24,6 +25,7 @@ object VlcEngineFactory : EngineFactory {
     override fun createFallback(
         context: Context,
         uri: Uri,
-        state: MutableStateFlow<VideoPlayerState>
-    ): PlaybackEngine = LibVlcEngine(context, uri, state)
+        state: MutableStateFlow<VideoPlayerState>,
+        subtitleStyle: VideoSubtitleStyle
+    ): PlaybackEngine = LibVlcEngine(context, uri, state, subtitleStyle)
 }

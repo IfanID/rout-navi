@@ -12,9 +12,7 @@ import android.content.pm.ActivityInfo
 enum class OrientationMode {
     AUTO_VIDEO,
     LANDSCAPE,
-    PORTRAIT,
-    SENSOR_LANDSCAPE,
-    SENSOR_PORTRAIT;
+    PORTRAIT;
 
     /** Nilai yang diteruskan ke Activity.requestedOrientation. */
     val screenOrientation: Int
@@ -22,8 +20,6 @@ enum class OrientationMode {
             AUTO_VIDEO -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
             LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
             PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-            SENSOR_LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            SENSOR_PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
         }
 
     /**

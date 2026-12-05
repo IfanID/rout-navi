@@ -541,8 +541,6 @@
     <string name="video_gesture_save_brightness_summary">미디어를 전환해도 화면 밝기를 유지합니다</string>
     <string name="video_gesture_swipe_seek">밀어서 이동</string>
     <string name="video_gesture_swipe_seek_summary">화면을 가로로 밀어 동영상 위치를 이동합니다</string>
-    <string name="video_gesture_scale">두 손가락 확대</string>
-    <string name="video_gesture_scale_summary">두 손가락으로 확대 및 축소합니다</string>
     <string name="video_gesture_double_tap_seek">두 번 탭하여 이동</string>
     <string name="video_gesture_double_tap_seek_summary">화면 가장자리를 두 번 탭하여 이동합니다</string>
     <string name="video_double_tap_delay">두 번 탭 이동 시간</string>

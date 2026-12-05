@@ -17,6 +17,7 @@ import com.rout.navi.screen.viewer.video.engine.Media3Engine
 import com.rout.navi.screen.viewer.video.engine.PlaybackEngine
 import com.rout.navi.screen.viewer.video.model.VideoPlayerState
 import com.rout.navi.screen.viewer.video.model.VideoScaleMode
+import com.rout.navi.screen.viewer.video.model.VideoSubtitleStyle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -156,7 +157,7 @@ class VideoPlayerInstance(
      */
     private fun createEngine(context: Context): PlaybackEngine? =
         if (useVlcOnly) {
-            engineFactory.createFallback(context, uri, _playerState) ?: run {
+            engineFactory.createFallback(context, uri, _playerState, subtitleStyle(context)) ?: run {
                 showEngineUnavailable()
                 null
             }
@@ -165,6 +166,14 @@ class VideoPlayerInstance(
                 mainHandler.post { scope.launch { switchToVlc() } }
             }
         }
+
+    /**
+     * Gaya subtitle dibaca saat mesin dibuat. Hanya mesin yang menggambar
+     * subtitle sendiri yang memakainya; mesin Media3 menyerahkan penggambaran
+     * ke lapisan Compose, jadi perubahannya langsung terlihat.
+     */
+    private fun subtitleStyle(context: Context): VideoSubtitleStyle =
+        VideoSubtitlePreferences.get(context).style
 
     /** Pesan untuk berkas yang butuh mesin cadangan yang tidak ikut dikemas. */
     private fun showEngineUnavailable() {
@@ -188,7 +197,7 @@ class VideoPlayerInstance(
         if (engine !is Media3Engine && engine != null) return
         // Varian ringan tidak punya cadangan; beri pesan alih-alih gagal diam.
         val context = appContext ?: return
-        if (engineFactory.createFallback(context, uri, _playerState) == null) {
+        if (engineFactory.createFallback(context, uri, _playerState, subtitleStyle(context)) == null) {
             engine?.release()
             engine = null
             host?.removeAllViews()
@@ -214,11 +223,12 @@ class VideoPlayerInstance(
                 audioTracks = emptyList(),
                 subtitleTracks = emptyList(),
                 selectedAudioTrack = -1,
-                selectedSubtitleTrack = -1
+                selectedSubtitleTrack = -1,
+                subtitleText = null
             )
         }
 
-        val fallback = engineFactory.createFallback(context, uri, _playerState)
+        val fallback = engineFactory.createFallback(context, uri, _playerState, subtitleStyle(context))
         if (fallback == null) {
             showEngineUnavailable()
             switchInProgress = false

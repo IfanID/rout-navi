@@ -21,7 +21,7 @@ class VideoPlayerPreferences private constructor(context: Context) {
         private set
 
     var brightnessGesture by mutableStateOf(
-        prefs.getBoolean(KEY_BRIGHTNESS_GESTURE, false)
+        prefs.getBoolean(KEY_BRIGHTNESS_GESTURE, true)
     )
         private set
 
@@ -82,7 +82,7 @@ class VideoPlayerPreferences private constructor(context: Context) {
         private set
 
     var fastPlaySpeed by mutableFloatStateOf(
-        prefs.getInt(KEY_FASTPLAY_SPEED, 20) / 10f
+        (prefs.getInt(KEY_FASTPLAY_SPEED, 20) / 10f).coerceIn(FASTPLAY_SPEED_MIN, FASTPLAY_SPEED_MAX)
     )
         private set
 
@@ -134,7 +134,7 @@ class VideoPlayerPreferences private constructor(context: Context) {
     }
 
     fun updateFastPlaySpeed(speed: Float) {
-        val safe = speed.coerceIn(1.1f, 8f)
+        val safe = speed.coerceIn(FASTPLAY_SPEED_MIN, FASTPLAY_SPEED_MAX)
         fastPlaySpeed = safe
         prefs.edit().putInt(KEY_FASTPLAY_SPEED, (safe * 10).toInt()).apply()
     }
@@ -146,6 +146,10 @@ class VideoPlayerPreferences private constructor(context: Context) {
 
     companion object {
         private const val FILE_NAME = "video_player_controls"
+
+        /** Rentang kecepatan tahan layar, sama dengan batas pemutar acuan. */
+        const val FASTPLAY_SPEED_MIN = 1.25f
+        const val FASTPLAY_SPEED_MAX = 4f
 
         const val KEY_VOLUME_GESTURE = "enable_volume_gesture"
         const val KEY_BRIGHTNESS_GESTURE = "enable_brightness_gesture"

@@ -1,7 +1,6 @@
 package com.rout.navi.screen.viewer.video.engine
 
 import android.content.Context
-import android.graphics.Color
 import android.net.Uri
 import android.os.SystemClock
 import android.view.View
@@ -15,13 +14,13 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
+import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.LoadControl
 import androidx.media3.exoplayer.upstream.DefaultAllocator
 import androidx.media3.ui.AspectRatioFrameLayout
-import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
 import com.rout.navi.App.Companion.globalClass
 import com.rout.navi.R
@@ -100,24 +99,11 @@ class Media3Engine(
         val view = playerView ?: PlayerView(host.context).apply {
             useController = false
             resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-            // Gaya caption sistem Android memakai latar hitam, sehingga
-            // subtitle ikut tampil dalam kotak. Gaya sendiri dipakai supaya
-            // teks bersih dengan garis tepi tipis, seperti pemutar lain.
-            subtitleView?.setStyle(
-                CaptionStyleCompat(
-                    Color.WHITE,
-                    Color.TRANSPARENT,
-                    Color.TRANSPARENT,
-                    CaptionStyleCompat.EDGE_TYPE_OUTLINE,
-                    Color.BLACK,
-                    null
-                )
-            )
-            // Ukuran teks subtitle dihitung dari tinggi bingkai video. Sebelum
-            // rasio video diketahui, bingkai setinggi layar sehingga subtitle
-            // tampil raksasa selama kurang lebih satu detik. Disembunyikan
-            // lebih dulu, ditampilkan lagi saat frame pertama selesai layout.
-            subtitleView?.visibility = View.INVISIBLE
+            // Subtitle digambar sendiri oleh lapisan Compose supaya gaya
+            // pemakai (huruf, warna, latar, tepi, posisi) bisa diatur penuh.
+            // Tampilan subtitle bawaan PlayerView disembunyikan supaya tidak
+            // tampil ganda; PlayerView tidak pernah memunculkannya kembali.
+            subtitleView?.visibility = View.GONE
         }.also { playerView = it }
 
         view.player = player
@@ -163,6 +149,8 @@ class Media3Engine(
                 isLoading = true,
                 isReady = false,
                 error = null,
+                engineName = name,
+                subtitleRenderedByEngine = false,
                 title = uri.name ?: globalClass.getString(R.string.unknown)
             )
         }
@@ -304,7 +292,8 @@ class Media3Engine(
                             isPlaying = false,
                             isEnded = true,
                             currentPosition = it.duration,
-                            showControls = true
+                            showControls = true,
+                            subtitleText = null
                         )
                     }
                 }
@@ -339,12 +328,6 @@ class Media3Engine(
                 "media3 frame pertama setelah ${now - playerCreatedAtMs} ms, " +
                         "sejak berbunyi ${if (playbackStartedAtMs == 0L) "-" else "${now - playbackStartedAtMs} ms"}"
             )
-            // Rasio video sudah terpasang di sini. Penampilan subtitle ditunda
-            // satu putaran layout agar tinggi bingkai sudah benar sebelum teks
-            // diukur, bukan masih setinggi layar.
-            playerView?.subtitleView?.let { subtitle ->
-                subtitle.post { subtitle.visibility = View.VISIBLE }
-            }
         }
 
         override fun onVideoSizeChanged(videoSize: VideoSize) {
@@ -362,6 +345,19 @@ class Media3Engine(
                         videoHeight = if (putar) videoSize.width else videoSize.height
                     )
                 }
+            }
+        }
+
+        override fun onCues(cueGroup: CueGroup) {
+            // Teks cue digabung dengan baris baru. Gaya dan posisi tidak diambil
+            // dari cue karena lapisan Compose menggambar ulang sesuai setelan
+            // pemakai, sama seperti pemutar acuan.
+            val text = cueGroup.cues
+                .mapNotNull { cue -> cue.text?.toString()?.takeIf { it.isNotBlank() } }
+                .joinToString("\n")
+            val value = text.ifBlank { null }
+            if (state.value.subtitleText != value) {
+                state.update { it.copy(subtitleText = value) }
             }
         }
 
@@ -582,6 +578,7 @@ class Media3Engine(
         // tidak muncul lagi setiap video dibuka.
         if (type == C.TRACK_TYPE_TEXT && trackId < 0) {
             SubtitleFiles.clearFor(uri)
+            state.update { it.copy(subtitleText = null) }
         }
         val builder = player.trackSelectionParameters.buildUpon()
             .clearOverridesOfType(type)
@@ -687,6 +684,7 @@ class Media3Engine(
             VideoPlayerLog.info("media3 player.release selesai")
         }
         player = null
+        state.update { it.copy(subtitleText = null) }
         VideoPlayerLog.info("media3 release selesai")
     }
 

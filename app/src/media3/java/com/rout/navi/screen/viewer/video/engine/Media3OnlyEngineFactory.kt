@@ -3,6 +3,7 @@ package com.rout.navi.screen.viewer.video.engine
 import android.content.Context
 import android.net.Uri
 import com.rout.navi.screen.viewer.video.model.VideoPlayerState
+import com.rout.navi.screen.viewer.video.model.VideoSubtitleStyle
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
@@ -27,6 +28,7 @@ object Media3OnlyEngineFactory : EngineFactory {
     override fun createFallback(
         context: Context,
         uri: Uri,
-        state: MutableStateFlow<VideoPlayerState>
+        state: MutableStateFlow<VideoPlayerState>,
+        subtitleStyle: VideoSubtitleStyle
     ): PlaybackEngine? = null
 }
