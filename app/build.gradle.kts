@@ -12,8 +12,8 @@ android {
         applicationId = "com.rout.navi"
         minSdk = 31
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.0.3"
+        versionCode = 4
+        versionName = "0.0.4"
 
         // libVLC membawa .so untuk semua ABI dan berukuran besar; build ini
         // hanya untuk perangkat arm64 agar APK tidak membengkak.
