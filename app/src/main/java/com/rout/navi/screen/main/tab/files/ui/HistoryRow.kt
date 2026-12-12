@@ -102,7 +102,8 @@ fun HistoryRow(
     entry: WatchEntry?,
     dipilih: Boolean,
     onClick: () -> Unit,
-    onLongClick: () -> Unit
+    onLongClick: () -> Unit,
+    disorot: Boolean = false
 ) {
     // Durasi dari riwayat dipakai lebih dulu; bila belum ada, durasi dibaca
     // dari metadata berkas supaya keterangan tidak kosong untuk video baru.
@@ -126,8 +127,11 @@ fun HistoryRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .background(
-                if (dipilih) MaterialTheme.colorScheme.surfaceContainerHigh
-                else Color.Transparent
+                when {
+                    dipilih -> MaterialTheme.colorScheme.surfaceContainerHigh
+                    disorot -> MaterialTheme.colorScheme.primaryContainer
+                    else -> Color.Transparent
+                }
             )
             .semantics { selected = dipilih }
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
@@ -146,7 +150,8 @@ fun HistoryRow(
                     maxLines = 1,
                     lineHeight = 17.sp,
                     overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = if (disorot) MaterialTheme.colorScheme.onPrimaryContainer
+                    else MaterialTheme.colorScheme.onSurface
                 )
 
                 val durasi = durasiTonton ?: durasiBerkas

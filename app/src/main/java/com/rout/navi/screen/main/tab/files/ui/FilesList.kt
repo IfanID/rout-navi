@@ -303,6 +303,7 @@ private fun HistoryList(tab: FilesTab, versi: Int) {
                 item = holder,
                 entry = entry,
                 dipilih = dipilih,
+                disorot = tab.highlightedFiles.contains(path),
                 onClick = {
                     if (tab.isSelectionModeActive) togglePilih()
                     else tab.openFile(context, item)
@@ -327,7 +328,7 @@ private fun HistoryList(tab: FilesTab, versi: Int) {
 fun FilesListColumns(tab: FilesTab, versi: Int) {
     val context = LocalContext.current
     val selectionHighlightColor = colorScheme.surfaceContainerHigh.copy(alpha = 1f)
-    val highlightColor = colorScheme.primary.copy(alpha = 0.05f)
+    val highlightColor = colorScheme.primaryContainer
 
     LazyVerticalGrid(
         modifier = Modifier.fillMaxSize(),
@@ -362,7 +363,7 @@ fun FilesListColumns(tab: FilesTab, versi: Int) {
 fun FilesListGrid(tab: FilesTab, versi: Int) {
     val context = LocalContext.current
     val selectionHighlightColor = colorScheme.surfaceContainerHigh.copy(alpha = 1f)
-    val highlightColor = colorScheme.primary.copy(alpha = 0.05f)
+    val highlightColor = colorScheme.primaryContainer
 
     LazyVerticalGrid(
         state = tab.activeListState,
@@ -441,6 +442,7 @@ private fun ColumnFileItem(
             item = holderVideo,
             entry = entryVideo,
             dipilih = isSelectedItem,
+            disorot = tab.highlightedFiles.contains(currentItemPath),
             onClick = {
                 if (tab.isSelectionModeActive) {
                     toggleSelection()
@@ -462,6 +464,7 @@ private fun ColumnFileItem(
         BarisFoto(
             item = item,
             dipilih = isSelectedItem,
+            disorot = tab.highlightedFiles.contains(currentItemPath),
             onIconClick = {
                 if (tab.isSelectionModeActive) {
                     toggleSelection()
@@ -546,7 +549,7 @@ private fun ColumnFileItem(
                     lineHeight = (fontSize + 2).sp,
                     overflow = TextOverflow.Ellipsis,
                     color = if (tab.highlightedFiles.contains(currentItemPath)) {
-                        colorScheme.primary
+                        colorScheme.onPrimaryContainer
                     } else {
                         Color.Unspecified
                     }
@@ -579,6 +582,7 @@ private fun ColumnFileItem(
 private fun BarisFoto(
     item: ContentHolder,
     dipilih: Boolean,
+    disorot: Boolean,
     onIconClick: () -> Unit,
     onClick: () -> Unit,
     onLongClick: () -> Unit
@@ -589,8 +593,11 @@ private fun BarisFoto(
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .background(
-                if (dipilih) MaterialTheme.colorScheme.surfaceContainerHigh
-                else Color.Transparent
+                when {
+                    dipilih -> MaterialTheme.colorScheme.surfaceContainerHigh
+                    disorot -> colorScheme.primaryContainer
+                    else -> Color.Transparent
+                }
             )
             .semantics { selected = dipilih }
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
@@ -628,7 +635,8 @@ private fun BarisFoto(
                     maxLines = 1,
                     lineHeight = 17.sp,
                     overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = if (disorot) colorScheme.onPrimaryContainer
+                    else MaterialTheme.colorScheme.onSurface
                 )
 
                 Row(
@@ -867,7 +875,7 @@ private fun GridFileItem(
                                     overflow = TextOverflow.Ellipsis,
                                     textAlign = if (persen != null) TextAlign.Start else TextAlign.Center,
                                     color = if (tab.highlightedFiles.contains(itemPath)) {
-                                        colorScheme.primary
+                                        colorScheme.onPrimaryContainer
                                     } else {
                                         colorScheme.onSurfaceVariant
                                     },
@@ -954,7 +962,7 @@ private fun GridFileItem(
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center,
                     color = if (tab.highlightedFiles.contains(itemPath)) {
-                        colorScheme.primary
+                        colorScheme.onPrimaryContainer
                     } else {
                         colorScheme.onSurfaceVariant
                     },

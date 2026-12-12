@@ -25,7 +25,10 @@ import java.nio.file.StandardCopyOption
 
 class CopyTask(
     val sourceFiles: List<ContentHolder>,
-    val deleteSourceFiles: Boolean
+    val deleteSourceFiles: Boolean,
+    // Nama berkas tujuan untuk penyalinan satu berkas. Dipakai saat sumber
+    // namanya tidak mewakili isinya, misalnya APK sistem yang selalu base.apk.
+    val destinationFileName: String? = null
 ) : Task() {
     private var parameters: CopyTaskParameters? = null
     private val pendingFiles: ArrayList<TaskContentItem> = arrayListOf()
@@ -784,7 +787,7 @@ class CopyTask(
             return listOf(
                 TaskContentItem(
                     content = startFile,
-                    relativePath = startFile.displayName,
+                    relativePath = destinationFileName ?: startFile.displayName,
                     status = TaskContentStatus.PENDING
                 )
             )

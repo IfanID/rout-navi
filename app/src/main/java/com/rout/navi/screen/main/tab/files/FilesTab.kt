@@ -53,6 +53,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -66,6 +67,9 @@ class FilesTab(
     context: Context? = null
 ) : Tab() {
     companion object {
+        /** Lama sorotan berkas tujuan sebelum memudar, dalam milidetik. */
+        private const val HIGHLIGHT_DURATION_MS = 3_000L
+
         fun isValidLocalPath(path: String) = File(path).exists()
     }
 
@@ -86,7 +90,15 @@ class FilesTab(
         globalClass.preferencesManager.getViewConfigPrefsFor(activeFolder)
     )
 
-    val highlightedFiles = arrayListOf<String>()
+    /**
+     * Path berkas tujuan yang sedang disorot, hanya diisi saat tab dibuka dari
+     * sebuah berkas (mis. tahan berkas terbaru di Beranda). Dibuat sebagai state
+     * Compose supaya sorotan memicu penggambaran ulang.
+     */
+    val highlightedFiles = mutableStateListOf<String>()
+
+    /** Pekerjaan yang memudarkan sorotan setelah durasinya habis. */
+    private var highlightJob: Job? = null
 
     /**
      * Pilihan milik tab ini. Dipakai langsung selama mode lintas tab mati,
@@ -268,29 +280,21 @@ class FilesTab(
         // Load either the source file or the home tab
         scope.launch {
             if (source.isFile()) { // This is true when locating a file
-                // Check if we can access the parent folder and open it
-                source.getParent()?.let { parent ->
-                    openFolderImpl(parent) {
-                        // Scroll to the file once the content has been loaded
-                        CoroutineScope(Dispatchers.Main).launch {
-                            getFileListState().scrollToItem(
-                                maxOf(
-                                    activeFolderContent.getIndexIf { uniquePath == source.uniquePath },
-                                    0
-                                ),
-                                0
-                            )
-                        }
+                // Buka folder induk, lalu pasang posisi awal daftar tepat di
+                // berkas tujuan. Mengganti state daftar lebih andal daripada
+                // menggulir setelah daftar digambar, karena posisinya sudah
+                // benar sejak penggambaran pertama dan tidak bergantung timing.
+                val targetPath = source.uniquePath
+                val parent = source.getParent() ?: homeDir
+                openFolderImpl(parent) {
+                    val index = activeFolderContent.getIndexIf { uniquePath == targetPath }
+                    if (index >= 0) {
+                        activeListState = LazyGridState(index, 0)
+                        contentListStates[activeFolder.uniquePath] = activeListState
+                        highlightTemporarily(targetPath)
                     }
-                } ?: also {
-                    // If parent folder cannot be accessed, revert to home folder
-                    openFolderImpl(homeDir)
-                }
-
-                // Highlight the opened file
-                highlightedFiles.apply {
-                    clear()
-                    add(source.uniquePath)
+                    // Berkas tidak ada di daftar (mis. tersembunyi atau sudah
+                    // dipindah): folder tetap terbuka tanpa guliran maupun sorotan.
                 }
             } else {
                 // If the source file is a folder, open it
@@ -404,10 +408,6 @@ class FilesTab(
                 val parent = trailParent ?: activeFolder.getParent()
 
                 if (parent != null) {
-                    highlightedFiles.apply {
-                        clear()
-                        add(activeFolder.uniquePath)
-                    }
                     openFolderImpl(parent)
                 }
             }
@@ -942,11 +942,6 @@ class FilesTab(
             if (openFolder) {
                 openFolderImpl(newFile)
             } else {
-                highlightedFiles.apply {
-                    clear()
-                    add(newFile.uniquePath)
-                }
-
                 reloadFiles {
                     CoroutineScope(Dispatchers.Main).launch {
                         val newItemIndex =
@@ -957,6 +952,25 @@ class FilesTab(
                     }
                 }
             }
+        }
+    }
+
+    /**
+     * Menyorot berkas selama [HIGHLIGHT_DURATION_MS], lalu memudarkannya agar
+     * penanda tidak menempel terus setelah perhatian pengguna berpindah.
+     * Sorotan hanya dilepas bila berkas yang sama masih jadi penanda, sehingga
+     * timer lama tidak menghapus sorotan yang lebih baru.
+     */
+    fun highlightTemporarily(path: String) {
+        highlightedFiles.apply {
+            clear()
+            add(path)
+        }
+
+        highlightJob?.cancel()
+        highlightJob = scope.launch {
+            delay(HIGHLIGHT_DURATION_MS)
+            if (highlightedFiles.singleOrNull() == path) highlightedFiles.clear()
         }
     }
 

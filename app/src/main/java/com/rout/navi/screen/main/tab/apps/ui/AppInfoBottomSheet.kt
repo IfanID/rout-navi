@@ -161,7 +161,8 @@ fun AppInfoBottomSheet(
                                             file = File(app.path)
                                         )
                                     ),
-                                    false
+                                    deleteSourceFiles = false,
+                                    destinationFileName = apkExportFileName(app)
                                 )
                             )
                         },
@@ -354,6 +355,24 @@ fun AppInfoBottomSheet(
             }
         }
     }
+}
+
+/**
+ * Nama berkas hasil ekstrak APK. Berkas APK di sistem selalu bernama base.apk,
+ * jadi dipakai nama dan versi aplikasi supaya hasilnya tidak membingungkan.
+ */
+private fun apkExportFileName(app: AppHolder): String {
+    val unknownVersion = globalClass.getString(R.string.unknown)
+    val version = app.versionName.takeUnless { it.isEmpty() || it == unknownVersion }
+    val rawName = if (version == null) app.name else "${app.name}-v$version"
+
+    // Nama aplikasi bisa memuat karakter yang terlarang di nama berkas.
+    val safeName = rawName
+        .replace(Regex("""[\\/:*?"<>|]"""), "_")
+        .replace(Regex("\\s+"), " ")
+        .trim()
+
+    return "${safeName.ifEmpty { app.packageName }}.apk"
 }
 
 @Composable
